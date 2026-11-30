@@ -42,6 +42,11 @@ on:
         required: false
         type: string
         default: ""
+      run-dialyzer:
+        description: "Run `mix dialyzer` in each matrix job. Requires the dialyxir dependency. Defaults to true so existing v1 callers keep running it."
+        required: false
+        type: boolean
+        default: true
       enable-release:
         description: "Run release-please on pushes to the default branch"
         required: false
@@ -100,6 +105,7 @@ jobs:
           mix test
 
       - name: Cache/uncache PLTs
+        if: inputs.run-dialyzer
         uses: actions/cache@v6
         with:
           path: |
@@ -110,6 +116,7 @@ jobs:
             ${{ hashFiles('mix.lock') }}"
 
       - name: Run Dialyzer
+        if: inputs.run-dialyzer
         run: mix dialyzer
 
   checks:
