@@ -1,0 +1,59 @@
+name: Publish Hex Package (reusable)
+
+# Reusable hex.pm publish workflow for Absinthe libraries.
+# Callers invoke this via:
+#   on:
+#     release:
+#       types: [published]
+#     workflow_dispatch:
+#       inputs:
+#         tag: { description: "...", type: string, required: true }
+#   jobs:
+#     publish:
+#       uses: absinthe-graphql/.github/.github/workflows/elixir-publish.yml@v1
+#       with:
+#         ref: ${{ inputs.tag || github.ref }}
+#       secrets: inherit
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: "Git ref to check out and publish (defaults to github.ref)"
+        required: false
+        type: string
+        default: ""
+      elixir-version:
+        required: false
+        type: string
+        default: "1.19"
+      otp-version:
+        required: false
+        type: string
+        default: "28"
+    secrets:
+      HEX_API_KEY:
+        description: "hex.pm API key used by `mix hex.publish`"
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: ${{ inputs.otp-version }}
+          elixir-version: ${{ inputs.elixir-version }}
+
+      - name: Publish to hex.pm
+        env:
+          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+        run: |
+          mix deps.get
+          mix hex.publish --yes
