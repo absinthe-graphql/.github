@@ -47,6 +47,11 @@ on:
         required: false
         type: boolean
         default: true
+      postgres-image:
+        description: "Docker image for a Postgres service on localhost:5432 (user and password `postgres`) in each test job, e.g. 'postgres:17'. Empty disables the service."
+        required: false
+        type: string
+        default: ""
       enable-release:
         description: "Run release-please on pushes to the default branch"
         required: false
@@ -67,6 +72,20 @@ jobs:
         elixir: ${{ fromJSON(inputs.elixir-versions) }}
         otp: ${{ fromJSON(inputs.otp-versions) }}
         exclude: ${{ fromJSON(inputs.exclude) }}
+
+    # An empty image skips the service, so callers without a database are unaffected.
+    services:
+      postgres:
+        image: ${{ inputs.postgres-image }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     steps:
       - name: Checkout
