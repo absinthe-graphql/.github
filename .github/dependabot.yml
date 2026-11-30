@@ -1,0 +1,9 @@
+# Keeps the actions used by the shared reusable workflows up to date
+# (actions/checkout, actions/cache, erlef/setup-beam, release-please, ...).
+# Dependabot config is per-repository and is not inherited by other repos.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
