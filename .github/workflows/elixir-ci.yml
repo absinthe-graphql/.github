@@ -25,7 +25,7 @@ on:
         type: string
         default: "[]"
       checks-elixir-version:
-        description: "Elixir version for the single-version checks job (format, unused deps, hex.audit, credo)"
+        description: "Elixir version for the single-version checks job (format, unused deps, hex.audit, credo, sobelow)"
         required: true
         type: string
       checks-otp-version:
@@ -47,6 +47,11 @@ on:
         required: false
         type: boolean
         default: true
+      run-sobelow:
+        description: "Run `mix sobelow --skip --exit low` in the checks job. Requires the sobelow dependency. Reviewed findings can be suppressed with `# sobelow_skip` comments or a `.sobelow-skips` file."
+        required: false
+        type: boolean
+        default: false
       postgres-image:
         description: "Docker image for a Postgres service on localhost:5432 (user and password `postgres`) in each test job, e.g. 'postgres:17'. Empty disables the service."
         required: false
@@ -182,6 +187,12 @@ jobs:
           else
             echo "Credo is not a dependency in mix.exs; skipping."
           fi
+
+      # --skip honors `# sobelow_skip` comments and `.sobelow-skips`;
+      # --exit low fails on any finding; --private skips the update check.
+      - name: Sobelow
+        if: inputs.run-sobelow
+        run: mix sobelow --skip --exit low --private
 
   ci-success:
     name: CI Success
