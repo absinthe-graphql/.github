@@ -11,27 +11,45 @@ name: Elixir CI (reusable)
 on:
   workflow_call:
     inputs:
+      # The supported Elixir/OTP matrix, shared by every Absinthe library.
+      # Override all three together if a library needs a different matrix.
+      # See https://hexdocs.pm/elixir/compatibility-and-deprecations.html#between-elixir-and-erlang-otp
       elixir-versions:
         description: "JSON array of Elixir versions, e.g. '[\"1.17\",\"1.18\"]'"
-        required: true
+        required: false
         type: string
+        default: '["1.17", "1.18", "1.19", "1.20", "1.21.0-rc.0"]'
       otp-versions:
         description: "JSON array of OTP versions, e.g. '[\"27\",\"28\"]'"
-        required: true
+        required: false
         type: string
+        default: '["25", "26", "27", "28", "29"]'
       exclude:
         description: "JSON array of {elixir, otp} pairs to exclude from the matrix"
         required: false
         type: string
-        default: "[]"
+        default: >-
+          [
+            {"elixir": "1.21.0-rc.0", "otp": "25"},
+            {"elixir": "1.21.0-rc.0", "otp": "26"},
+            {"elixir": "1.20", "otp": "25"},
+            {"elixir": "1.20", "otp": "26"},
+            {"elixir": "1.19", "otp": "25"},
+            {"elixir": "1.19", "otp": "29"},
+            {"elixir": "1.18", "otp": "29"},
+            {"elixir": "1.17", "otp": "28"},
+            {"elixir": "1.17", "otp": "29"}
+          ]
       checks-elixir-version:
-        description: "Elixir version for the single-version checks job (format, unused deps, hex.audit, credo, sobelow)"
-        required: true
+        description: "Elixir version for the checks jobs (format, unused deps, hex.audit, credo, sobelow)"
+        required: false
         type: string
+        default: "1.19"
       checks-otp-version:
-        description: "OTP version for the single-version checks job"
-        required: true
+        description: "OTP version for the checks jobs"
+        required: false
         type: string
+        default: "28"
       runs-on:
         description: "Runner image for the test jobs"
         required: false
@@ -48,7 +66,7 @@ on:
         type: boolean
         default: true
       run-sobelow:
-        description: "Run `mix sobelow --skip --exit low` in the checks job. Requires the sobelow dependency. Reviewed findings can be suppressed with `# sobelow_skip` comments or a `.sobelow-skips` file."
+        description: "Run `mix sobelow --skip --exit low` as its own check job. Requires the sobelow dependency. Reviewed findings can be suppressed with `# sobelow_skip` comments or a `.sobelow-skips` file."
         required: false
         type: boolean
         default: false
@@ -147,9 +165,16 @@ jobs:
         if: inputs.run-dialyzer
         run: mix dialyzer
 
+  # One job per check, so each reports its own status and a failure in one
+  # does not hide failures in the others.
   checks:
-    name: Checks
+    name: "Check: ${{ matrix.check }}"
     runs-on: ${{ inputs.runs-on }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        check: ${{ fromJSON(inputs.run-sobelow && '["Format", "Unused deps", "Hex audit", "Credo", "Sobelow"]' || '["Format", "Unused deps", "Hex audit", "Credo"]') }}
 
     steps:
       - name: Checkout
@@ -176,15 +201,19 @@ jobs:
         run: mix deps.get
 
       - name: Check formatting
+        if: matrix.check == 'Format'
         run: mix format --check-formatted
 
       - name: Check for unused dependencies
+        if: matrix.check == 'Unused deps'
         run: mix deps.unlock --check-unused
 
       - name: Check for retired dependencies
+        if: matrix.check == 'Hex audit'
         run: mix hex.audit
 
       - name: Credo (if configured)
+        if: matrix.check == 'Credo'
         run: |
           if grep -q ':credo' mix.exs; then
             mix credo
@@ -195,7 +224,7 @@ jobs:
       # --skip honors `# sobelow_skip` comments and `.sobelow-skips`;
       # --exit low fails on any finding; --private skips the update check.
       - name: Sobelow
-        if: inputs.run-sobelow
+        if: matrix.check == 'Sobelow'
         run: mix sobelow --skip --exit low --private
 
   ci-success:
